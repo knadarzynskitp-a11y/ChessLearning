@@ -4,9 +4,30 @@
     "slug": "chesslearning",
     "version": "0.1.0",
     "scheme": "chesslearning",
-    "plugins": ["expo-secure-store", ["expo-audio", {"microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false}]],
+    "icon": "./assets/icon.png",
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
+    ],
     "userInterfaceStyle": "dark",
-    "ios": {"supportsTablet": true, "bundleIdentifier": "pl.chesslearning.app"},
-    "android": {"package": "pl.chesslearning.app", "predictiveBackGestureEnabled": true}
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "pl.chesslearning.app"
+    },
+    "android": {
+      "package": "pl.chesslearning.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#222429"
+      },
+      "predictiveBackGestureEnabled": true
+    }
   }
 }

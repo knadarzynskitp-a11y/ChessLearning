@@ -60,6 +60,13 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         return progress.some(item => item.courseId === courseId && item.lessonId === lessonId)
     }
 
+    function chapterPercent(chapterId: string)
+    {
+        const lessons = course?.chapters.find(item => item.id === chapterId)?.lessons ?? []
+        const done = lessons.filter(item => isCompleted(courseId, item.id)).length
+        return lessons.length ? Math.floor(done / lessons.length * 100) : 0
+    }
+
     function cancelReply()
     {
         if (replyTimer.current !== null) window.clearTimeout(replyTimer.current)
@@ -309,7 +316,7 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
                 </div>}
                 {!loadingLibrary && !courseError && course?.id === courseId && <div className="chapter-list">
                     {chapters.map(chapter => <details key={chapter.id} open={search ? true : chapter.kind === "introduction" || chapter.kind === "quickstart" ? true : undefined}>
-                        <summary><span>{chapter.title}</span><small>{chapter.lessons.length}</small><Icon name="next" size={14} /></summary>
+                        <summary><span>{chapter.title}</span>{chapterPercent(chapter.id) === 100 ? <span className="lesson-completed" title="Sekcja ukończona" aria-label="Sekcja ukończona"><Icon name="check" size={16} /></span> : chapterPercent(chapter.id) > 0 && <small className="chapter-percent">{chapterPercent(chapter.id)}%</small>}<small>{chapter.lessons.length}</small><Icon name="next" size={14} /></summary>
                         <div className="lesson-list">{chapter.lessons.map(item => <a href={lessonLink(courseId, item.id)} key={item.id} className={lesson?.id === item.id ? "current" : ""}><span className="lesson-order">{String(item.order).padStart(2, "0")}</span><span>{item.title}</span>{isCompleted(courseId, item.id) && <span className="lesson-completed" title="Lekcja ukończona" aria-label="Lekcja ukończona"><Icon name="check" size={16} /></span>}<Icon name="next" size={14} /></a>)}</div>
                     </details>)}
                     {chapters.length === 0 && <p className="panel-message">Brak pasujących lekcji.</p>}
