@@ -1,0 +1,37 @@
+{
+  "title": "Obrona sycylijska — repertuar smoka przyspieszonego",
+  "chapterTitles": {
+    "Main line": "Linia główna",
+    "Main line knight trade": "Linia główna z wymianą skoczków",
+    "Bowdler attack": "Atak Bowdlera",
+    "Scholars mate": "Mat szewski",
+    "Alapin": "Wariant Alapina",
+    "Smith-Morra Gambit": "Gambit Smitha-Morry",
+    "Rossolimo": "Wariant Rossolimo",
+    "Grand Prix Attack": "Atak Grand Prix",
+    "Accelerated Grand Prix": "Przyspieszony atak Grand Prix",
+    "GPA-Rossolimo hybrid": "Hybryda ataku Grand Prix i wariantu Rossolimo",
+    "Closed Sicilian": "Zamknięta obrona sycylijska",
+    "wing gambit": "Gambit skrzydłowy",
+    "Maroczy bind": "Klamra Maroczego",
+    "Mengarini": "Wariant Mengariniego",
+    "double knight anti sicillian": "System dwóch skoczków przeciw obronie sycylijskiej"
+  },
+  "comments": {
+    "c0026": "Transpozycja.",
+    "c0029": "Najlepsza linia silnika",
+    "c0031": "Linia silnika",
+    "c0034": "Kh1 to jedyny sposób, żeby kontynuować partię.",
+    "c0038": "Transpozycja do 7. O-O.",
+    "c0039": "Transpozycja.",
+    "c0040": "Transpozycja.",
+    "c0041": "Zaraz będzie błyskotliwy ruch.",
+    "c0045": "Transpozycja.",
+    "c0056": "Kolejne ruchy: Bg7, roszada i skoczek na placówkę d4.",
+    "c0058": "O-O zwykle prowadzi do transpozycji.",
+    "c0061": "Następne ruchy pokażą plany białych. c3: odpędzenie skoczka. b3: fianchetto.",
+    "c0076": "Ten ruch można było zagrać też wcześniej, z transpozycją do tej pozycji.",
+    "c0089": "Najpewniej dojdzie do transpozycji."
+  },
+  "quizFeedback": []
+}
