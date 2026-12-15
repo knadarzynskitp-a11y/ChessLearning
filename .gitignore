@@ -1,0 +1,12 @@
+**/node_modules/
+**/dist/
+**/.env
+**/.env.local
+**/.env.*.local
+backend/data/audio/
+backend/.test-audio-*/
+*.log
+**/.expo/
+**/.local/
+mobile/android/
+mobile/ios/

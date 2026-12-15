@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Chesslearning",
+    "slug": "chesslearning",
+    "version": "0.1.0",
+    "scheme": "chesslearning",
+    "plugins": ["expo-secure-store", ["expo-audio", {"microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false}]],
+    "userInterfaceStyle": "dark",
+    "ios": {"supportsTablet": true, "bundleIdentifier": "pl.chesslearning.app"},
+    "android": {"package": "pl.chesslearning.app", "predictiveBackGestureEnabled": true}
+  }
+}
