@@ -1,1 +1,1 @@
-export type { User, Appearance, CourseSummary, CourseDetails, LessonDetails, LessonProgress } from '../../frontend/src/types'
+export type { User, Appearance, ChapterSummary, CourseSummary, CourseDetails, LessonDetails, LessonProgress } from '../../frontend/src/types'

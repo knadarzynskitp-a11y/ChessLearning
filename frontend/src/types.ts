@@ -42,7 +42,14 @@ export interface ChapterSummary {
     lessons: LessonSummary[];
 }
 
+export interface Subcourse {
+    id: string;
+    title: string;
+    chapterIds: string[];
+}
+
 export interface CourseDetails extends CourseSummary {
+    subcourses?: Subcourse[];
     chapters: ChapterSummary[];
 }
 

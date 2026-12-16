@@ -3,9 +3,10 @@ import type { ComponentRef, Dispatch, SetStateAction } from 'react'
 import { ActivityIndicator, AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Chess } from 'chess.js'
 import { api } from '../api'
-import type { Appearance, CourseSummary, CourseDetails, LessonDetails, LessonProgress } from '../types'
+import type { Appearance, ChapterSummary, CourseSummary, CourseDetails, LessonDetails, LessonProgress } from '../types'
 import Chessboard from '../components/Chessboard'
 import { Button } from '../components/Form'
+import ProgressRing from '../components/ProgressRing'
 import { useMoveSound } from '../useMoveSound'
 
 export default function Workspace({appearance, onAppearanceChange, onSettings, onError, onTrainingChange}: {appearance: Appearance, onAppearanceChange: Dispatch<SetStateAction<Appearance>>, onSettings: () => void, onError: (err: unknown) => void, onTrainingChange: (training: boolean) => void})
@@ -18,6 +19,7 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
     const [lesson, setLesson] = useState<LessonDetails | null>(null)
     const [progress, setProgress] = useState<LessonProgress[]>([])
     const [query, setQuery] = useState("")
+    const [openSubcourseId, setOpenSubcourseId] = useState("")
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState("")
     const [progressError, setProgressError] = useState("")
@@ -125,10 +127,22 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
     const explanation = node && previous?.color === lesson?.trainingSide && node.color !== lesson?.trainingSide ? [previous, node] : node ? [node] : []
     const comments = explanation.flatMap(item => item.commentIds.map(id => ({id, node: item, comment: lesson!.comments[id]})))
     const completed = (id: string, lesson: string) => progress.some(item => item.courseId === id && item.lessonId === lesson)
-    const chapterPercent = (chapterId: string) => {
-        const lessons = course?.chapters.find(item => item.id === chapterId)?.lessons ?? []
+    const chaptersPercent = (chapterIds: string[]) => {
+        const lessons = course?.chapters.filter(item => chapterIds.includes(item.id)).flatMap(item => item.lessons) ?? []
         const done = lessons.filter(item => completed(courseId, item.id)).length
         return lessons.length ? Math.floor(done / lessons.length * 100) : 0
+    }
+
+    function showProgress(chapterIds: string[], completedLabel: string)
+    {
+        const percent = chaptersPercent(chapterIds)
+        if (percent === 100) return <Text style={styles.check} accessibilityLabel={completedLabel}>✓</Text>
+        return percent > 0 && <ProgressRing percent={percent} />
+    }
+
+    function showChapter(chapter: ChapterSummary)
+    {
+        return <View style={styles.chapter} key={chapter.id}><View style={styles.chapterHeader}><Text accessibilityRole="header" style={styles.chapterTitle}>{chapter.title}</Text>{showProgress([chapter.id], "Sekcja ukończona")}</View>{chapter.lessons.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}${completed(courseId, item.id) ? ", lekcja ukończona" : ""}`} onPress={() => setLessonId(item.id)} style={styles.lessonRow}><Text style={styles.order}>{String(item.order).padStart(2, "0")}</Text><Text style={styles.lessonTitle}>{item.title}</Text>{completed(courseId, item.id) && <Text style={styles.check} accessibilityLabel="Lekcja ukończona">✓</Text>}<Text style={styles.arrow}>›</Text></Pressable>)}</View>
     }
 
     useEffect(() => {
@@ -241,7 +255,14 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
                     </Pressable>)}
                     {!courses.some(item => item.title.toLocaleLowerCase("pl").includes(search)) && <Text style={styles.muted}>Brak pasujących kursów.</Text>}
                 </> : <>
-                    {chapters.map(chapter => <View style={styles.chapter} key={chapter.id}><View style={styles.chapterHeader}><Text accessibilityRole="header" style={styles.chapterTitle}>{chapter.title}</Text>{chapterPercent(chapter.id) === 100 ? <Text style={styles.check} accessibilityLabel="Sekcja ukończona">✓</Text> : chapterPercent(chapter.id) > 0 && <Text style={styles.chapterPercent}>{chapterPercent(chapter.id)}%</Text>}</View>{chapter.lessons.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}${completed(courseId, item.id) ? ", lekcja ukończona" : ""}`} onPress={() => setLessonId(item.id)} style={styles.lessonRow}><Text style={styles.order}>{String(item.order).padStart(2, "0")}</Text><Text style={styles.lessonTitle}>{item.title}</Text>{completed(courseId, item.id) && <Text style={styles.check} accessibilityLabel="Lekcja ukończona">✓</Text>}<Text style={styles.arrow}>›</Text></Pressable>)}</View>)}
+                    {course?.subcourses ? course.subcourses.map(subcourse => {
+                        const subcourseChapters = chapters.filter(chapter => subcourse.chapterIds.includes(chapter.id))
+                        const open = Boolean(search) || openSubcourseId === subcourse.id
+                        return subcourseChapters.length > 0 && <View style={styles.subcourse} key={subcourse.id}>
+                            <Pressable accessibilityRole="button" accessibilityState={{expanded: open}} onPress={() => setOpenSubcourseId(open ? "" : subcourse.id)} style={styles.subcourseHeader}><Text style={styles.subcourseTitle}>{subcourse.title}</Text>{showProgress(subcourse.chapterIds, "Podkurs ukończony")}<Text style={styles.arrow}>{open ? "⌄" : "›"}</Text></Pressable>
+                            {open && subcourseChapters.map(showChapter)}
+                        </View>
+                    }) : chapters.map(showChapter)}
                     {chapters.length === 0 && <Text style={styles.muted}>Brak pasujących lekcji.</Text>}
                 </>}
             </>}
@@ -279,10 +300,12 @@ const styles = StyleSheet.create({
     eyebrow: {fontSize: 10, color: "#94a8cd", letterSpacing: 1},
     courseTitle: {fontSize: 16, fontWeight: "600", color: "#e2e4e9", lineHeight: 24},
     arrow: {fontSize: 22, color: "#91a2bc"},
+    subcourse: {gap: 10},
+    subcourseHeader: {flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, borderRadius: 8, backgroundColor: "#3a3f4a", paddingRight: 14},
+    subcourseTitle: {flex: 1, color: "#e2e4e9", padding: 14, fontSize: 15, fontWeight: "600", lineHeight: 22},
     chapter: {borderWidth: 1, borderColor: "#3f444e", borderRadius: 8, overflow: "hidden"},
     chapterHeader: {flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#30343c", paddingRight: 14},
     chapterTitle: {flex: 1, color: "#dce2ed", padding: 14, fontSize: 14, fontWeight: "600", lineHeight: 22},
-    chapterPercent: {color: "#6ee7a0", fontSize: 13, fontWeight: "700"},
     lessonRow: {flexDirection: "row", alignItems: "center", gap: 10, padding: 14, minHeight: 52, borderTopWidth: 1, borderColor: "#373c45", backgroundColor: "#282b32"},
     order: {color: "#8090a9", fontSize: 11},
     lessonTitle: {flex: 1, color: "#bcc6d7", fontSize: 13, lineHeight: 22},

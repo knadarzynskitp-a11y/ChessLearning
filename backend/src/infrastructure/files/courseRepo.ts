@@ -12,6 +12,7 @@ export async function loadCourseRepository(directory: string): Promise<CourseRep
     {
         const course = JSON.parse(await readFile(join(directory, file), "utf8")) as OpeningCourse
         if (course.schemaVersion !== "1.0.0" || !course.id || !Array.isArray(course.chapters) || !course.comments || courses.has(course.id)) throw new Error(`Nieprawidłowy plik kursu: ${file}`)
+        if (course.subcourses && course.chapters.some(chapter => course.subcourses!.filter(item => item.chapterIds.includes(chapter.id)).length !== 1)) throw new Error(`Nieprawidłowe podkursy: ${file}`)
         courses.set(course.id, course)
     }
 

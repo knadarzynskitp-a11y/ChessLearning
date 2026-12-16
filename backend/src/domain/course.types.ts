@@ -59,13 +59,20 @@ export interface CourseChapter {
   lessons: CourseLesson[];
 }
 
+/** Opcjonalna grupa sekcji w kursie złożonym z kilku podkursów. */
+export interface Subcourse {
+  id: string;
+  title: string;
+  chapterIds: string[];
+}
+
 export interface OpeningCourse {
   schemaVersion: '1.0.0';
   id: string;
   title: string;
   sourceTitle: string;
   language: 'pl';
-  sourceLanguage: 'en';
+  sourceLanguage: 'en' | 'pl';
   trainingSide: Color;
   notation: 'SAN';
   source: { fileName: string; format: 'PGN'; sha256: string };
@@ -84,6 +91,7 @@ export interface OpeningCourse {
     translatedComments: number;
     explicitPgnRavBranches: number;
   };
+  subcourses?: Subcourse[];
   chapters: CourseChapter[];
   comments: Record<string, CourseComment>;
 }

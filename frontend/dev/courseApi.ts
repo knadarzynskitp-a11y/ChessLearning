@@ -26,6 +26,7 @@ function describe(course: OpeningCourse): CourseDetails
 {
     return {
         ...summarize(course),
+        subcourses: course.subcourses,
         chapters: course.chapters.map(chapter => ({
             id: chapter.id,
             title: chapter.title,

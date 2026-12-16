@@ -29,3 +29,14 @@ node backend/scripts/validateImportedCourses.mjs "ścieżka-do-Najdorf.pgn" "śc
 ```
 
 Walidator niezależnie porównuje główne linie z parserem PGN `chess.js`, odtwarza wszystkie węzły JSON i sprawdza legalność ruchów, FEN-y, kolejność i stronę ruchu, identyfikatory oraz kompletność komentarzy. Nie wymaga nowych bibliotek.
+
+## Kursy Dawida Czerwa
+
+Plik `czerw.pl.json` łączy 4 podkursy w jednym kursie. Opcjonalne pole `subcourses: [{id, title, chapterIds}]` grupuje sekcje z `chapters`; kursy bez tego pola działają jak dotąd.
+
+Partia jest jedną lekcją. Plik z teorią daje lekcję z linią główną i osobną lekcję dla każdego wariantu. Pozycja z pytaniem i jej rozwiązanie tworzą jedną lekcję „Zadanie”. Puste zapisy oraz 14 wariantów z błędem czarnych lub końcową przewagą białych nie są osobnymi lekcjami.
+
+```powershell
+node backend/scripts/importCzerwCourse.mjs "ścieżka-do-folderu-Kursy Czerw"
+node backend/scripts/validateCzerwCourse.mjs "ścieżka-do-folderu-Kursy Czerw"
+```

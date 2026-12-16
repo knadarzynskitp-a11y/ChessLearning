@@ -3,7 +3,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { Chess } from 'chess.js'
 import { api, ApiError, formatCount } from '../api'
 import { courseLink, lessonLink } from '../types'
-import type { Appearance, CourseSummary, CourseDetails, LessonDetails, LessonProgress, Page } from '../types'
+import type { Appearance, ChapterSummary, CourseSummary, CourseDetails, LessonDetails, LessonProgress, Page } from '../types'
 import Chessboard from '../components/Chessboard'
 import Icon from '../components/Icon'
 import Coach from '../components/Coach'
@@ -60,11 +60,18 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         return progress.some(item => item.courseId === courseId && item.lessonId === lessonId)
     }
 
-    function chapterPercent(chapterId: string)
+    function chaptersPercent(chapterIds: string[])
     {
-        const lessons = course?.chapters.find(item => item.id === chapterId)?.lessons ?? []
+        const lessons = course?.chapters.filter(item => chapterIds.includes(item.id)).flatMap(item => item.lessons) ?? []
         const done = lessons.filter(item => isCompleted(courseId, item.id)).length
         return lessons.length ? Math.floor(done / lessons.length * 100) : 0
+    }
+
+    function showProgress(chapterIds: string[], completedLabel: string)
+    {
+        const percent = chaptersPercent(chapterIds)
+        if (percent === 100) return <span className="lesson-completed" title={completedLabel} aria-label={completedLabel}><Icon name="check" size={16} /></span>
+        return percent > 0 && <span className="chapter-progress" style={{background: `conic-gradient(#6ee7a0 ${percent}%, #3f444e 0)`}} aria-label={`Ukończono ${percent}%`}><span>{percent}%</span></span>
     }
 
     function cancelReply()
@@ -174,6 +181,14 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     const loadingLibrary = courseId ? loadingCourseDetail : loadingCourses
     const filteredCourses = courses.filter(item => item.title.toLocaleLowerCase("pl").includes(search))
     const chapters = course?.chapters.map(chapter => ({...chapter, lessons: chapter.title.toLocaleLowerCase("pl").includes(search) ? chapter.lessons : chapter.lessons.filter(item => item.title.toLocaleLowerCase("pl").includes(search))})).filter(chapter => chapter.lessons.length) ?? []
+
+    function showChapter(chapter: ChapterSummary)
+    {
+        return <details key={chapter.id} open={search ? true : chapter.kind === "introduction" || chapter.kind === "quickstart" ? true : undefined}>
+            <summary><span>{chapter.title}</span>{showProgress([chapter.id], "Sekcja ukończona")}<small>{chapter.lessons.length}</small><Icon name="next" size={14} /></summary>
+            <div className="lesson-list">{chapter.lessons.map(item => <a href={lessonLink(courseId, item.id)} key={item.id} className={lesson?.id === item.id ? "current" : ""}><span className="lesson-order">{String(item.order).padStart(2, "0")}</span><span>{item.title}</span>{isCompleted(courseId, item.id) && <span className="lesson-completed" title="Lekcja ukończona" aria-label="Lekcja ukończona"><Icon name="check" size={16} /></span>}<Icon name="next" size={14} /></a>)}</div>
+        </details>
+    }
 
     const lessonFinished = Boolean(activeLesson && lesson && safeIndex === lesson.mainline.length && !waitingForReply)
 
@@ -315,10 +330,14 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
                     {filteredCourses.length === 0 && <p className="panel-message">Brak pasujących kursów.</p>}
                 </div>}
                 {!loadingLibrary && !courseError && course?.id === courseId && <div className="chapter-list">
-                    {chapters.map(chapter => <details key={chapter.id} open={search ? true : chapter.kind === "introduction" || chapter.kind === "quickstart" ? true : undefined}>
-                        <summary><span>{chapter.title}</span>{chapterPercent(chapter.id) === 100 ? <span className="lesson-completed" title="Sekcja ukończona" aria-label="Sekcja ukończona"><Icon name="check" size={16} /></span> : chapterPercent(chapter.id) > 0 && <small className="chapter-percent">{chapterPercent(chapter.id)}%</small>}<small>{chapter.lessons.length}</small><Icon name="next" size={14} /></summary>
-                        <div className="lesson-list">{chapter.lessons.map(item => <a href={lessonLink(courseId, item.id)} key={item.id} className={lesson?.id === item.id ? "current" : ""}><span className="lesson-order">{String(item.order).padStart(2, "0")}</span><span>{item.title}</span>{isCompleted(courseId, item.id) && <span className="lesson-completed" title="Lekcja ukończona" aria-label="Lekcja ukończona"><Icon name="check" size={16} /></span>}<Icon name="next" size={14} /></a>)}</div>
-                    </details>)}
+                    {course.subcourses ? course.subcourses.map(subcourse => {
+                        const subcourseChapters = chapters.filter(chapter => subcourse.chapterIds.includes(chapter.id))
+                        const current = lesson?.courseId === courseId && subcourse.chapterIds.includes(lesson.chapterId)
+                        return subcourseChapters.length > 0 && <details className="subcourse" key={subcourse.id} open={search || current ? true : undefined}>
+                            <summary><span>{subcourse.title}</span>{showProgress(subcourse.chapterIds, "Podkurs ukończony")}<small>{formatCount(subcourseChapters.length, ["sekcja", "sekcje", "sekcji"])}</small><Icon name="next" size={14} /></summary>
+                            <div className="chapter-list">{subcourseChapters.map(showChapter)}</div>
+                        </details>
+                    }) : chapters.map(showChapter)}
                     {chapters.length === 0 && <p className="panel-message">Brak pasujących lekcji.</p>}
                 </div>}
             </div> : <div className="panel-content lesson-content">

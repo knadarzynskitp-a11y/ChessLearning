@@ -7,7 +7,7 @@ const require = createRequire(new URL('../../frontend/package.json', import.meta
 const {Chess} = require('chess.js')
 const folder = new URL('../data/courses/', import.meta.url)
 
-function markedText(source)
+export function markedText(source)
 {
     const colors = {G: 'zielony', R: 'czerwony', B: 'niebieski', Y: 'żółty'}
     const result = []
@@ -16,7 +16,7 @@ function markedText(source)
     return result.join('\n')
 }
 
-function parseRecord(record, commentId, recordIndex)
+export function parseRecord(record, commentId, recordIndex)
 {
     const headers = Object.fromEntries([...record.matchAll(/^\[(\w+)\s+"((?:\\.|[^"\\])*)"\]/gm)].map(match => [match[1], match[2].replace(/\\(["\\])/g, '$1')]))
     if (headers.Variant && headers.Variant !== 'Standard' && !(headers.Variant === 'From Position' && headers.FEN)) throw new Error(`Nieobsługiwany wariant: ${headers.Variant}`)
@@ -123,7 +123,7 @@ export function importCourse(input, translationPath, outputName, id, trainingSid
     return course
 }
 
-if (process.argv[2])
+if (process.argv[1].endsWith('importPgnCourses.mjs') && process.argv[2])
 {
     const configs = [
         ['sicilian-najdorf-repertoire','najdorf','najdorf.pl.json','black'],

@@ -31,6 +31,7 @@ export function getCourseService(courseId: string, courses: CourseRepository)
     const course = findCourseService(courseId, courses)
     return {
         ...summarize(course),
+        subcourses: course.subcourses,
         chapters: course.chapters.map(chapter => ({
             id: chapter.id,
             title: chapter.title,
