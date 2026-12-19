@@ -54,6 +54,8 @@ Po poprawnym ruchu użytkownika na szachownicy przeciwnik automatycznie wykonuje
 
 Przycisk „Podpowiedź” w panelu lekcji i ikona żarówki na dole panelu pokazują ruch z kursu, podają pola początkowe i docelowe oraz wyróżniają je na planszy. Podpowiedź jest dostępna w turze użytkownika i znika po zmianie pozycji. Trener pokazuje komentarze do wykonanych posunięć i plan dalszej gry. Komentarz do własnego ruchu pozostaje dostępny po automatycznej odpowiedzi przeciwnika obok ewentualnego komentarza do odpowiedzi.
 
+„Ukończ lekcję i powtórz” zapisuje ukończenie lekcji i uruchamia powtórkę tego samego wariantu bez komentarzy trenera. Podpowiedź w powtórce nie przerywa gry. Po powtórce użytkownik gra po kolei pozycje, w których wziął podpowiedź. Jeśli znów poprosi o pomoc, pozycja wraca na koniec kolejki. W ukończonej lekcji powtórkę uruchamia też przycisk „Zacznij powtórkę”. Stan powtórki nie jest zapisywany na serwerze.
+
 Ustawienia obejmują cztery motywy planszy, trzy gotowe zestawy figur (Neo, Alpha, Wood), współrzędne oraz podświetlenie ostatniego ruchu. Na dole prawego panelu jest też przycisk obrotu. Preferencje wyglądu są zapamiętywane na urządzeniu w localStorage; dane logowania i sesja nie są w nim przechowywane.
 
 ## Połączenie z backendem

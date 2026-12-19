@@ -28,6 +28,8 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     const [lessonError, setLessonError] = useState("")
     const [moveMessage, setMoveMessage] = useState("")
     const [hintShown, setHintShown] = useState(false)
+    const [mode, setMode] = useState<"learn" | "review" | "fix">("learn")
+    const [hinted, setHinted] = useState<number[]>([])
     const [pendingReply, setPendingReply] = useState<{lessonId: string, afterIndex: number} | null>(null)
     const replyTimer = useRef<number | null>(null)
     const [attempt, setAttempt] = useState(0)
@@ -81,6 +83,35 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         setPendingReply(null)
     }
 
+    function startLesson(item: LessonDetails)
+    {
+        setIndex(0)
+        setFurthestIndex(0)
+        const firstMove = item.nodes[item.mainline[0]]
+        if (firstMove && firstMove.color !== item.trainingSide) setPendingReply({lessonId: item.id, afterIndex: 0})
+    }
+
+    function startReview()
+    {
+        if (!lesson) return
+        cancelReply()
+        setHintShown(false)
+        setMoveMessage("")
+        setHinted([])
+        setMode("review")
+        startLesson(lesson)
+    }
+
+    function startFix()
+    {
+        const positions = [...hinted].sort((a, b) => a - b)
+        setHintShown(false)
+        setMoveMessage("")
+        setHinted(positions)
+        setMode("fix")
+        setIndex(positions[0])
+    }
+
     useEffect(() => {
         const controller = new AbortController()
         setLoadingCourses(true)
@@ -118,6 +149,8 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     useEffect(() => {
         cancelReply()
         setHintShown(false)
+        setMode("learn")
+        setHinted([])
         if (!lessonId) { setLoadingLesson(false); setLessonError(""); return }
         const controller = new AbortController()
         setLoadingLesson(true)
@@ -128,10 +161,7 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
             .then(result => {
                 setLesson(result)
                 onAppearanceChange(current => ({...current, flipped: result.trainingSide === "black"}))
-                setIndex(0)
-                setFurthestIndex(0)
-                const firstMove = result.nodes[result.mainline[0]]
-                if (firstMove && firstMove.color !== result.trainingSide) setPendingReply({lessonId: result.id, afterIndex: 0})
+                startLesson(result)
             })
             .catch(err => {
                 if (controller.signal.aborted) return
@@ -173,6 +203,12 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     const activeLesson = Boolean(lesson && lesson.id === lessonId && lesson.courseId === courseId && !loadingLesson && !lessonError && !timeline.error)
     const waitingForReply = Boolean(activeLesson && pendingReply?.lessonId === lesson?.id && pendingReply?.afterIndex === safeIndex)
     const canPlay = Boolean(activeLesson && nextNode?.color === lesson?.trainingSide && !waitingForReply)
+    const variantFinished = Boolean(activeLesson && lesson && safeIndex === lesson.mainline.length && !waitingForReply)
+    const lessonFinished = mode === "learn" && variantFinished
+    const reviewFinished = activeLesson && hinted.length === 0 && (mode === "fix" || mode === "review" && variantFinished)
+    const canReview = Boolean(lesson?.mainline.some(id => lesson.nodes[id].color === lesson.trainingSide))
+    const reviewAvailable = Boolean(activeLesson && lesson && mode === "learn" && canReview && !variantFinished && isCompleted(lesson.courseId, lesson.id))
+    const navigationLocked = loadingLesson || mode === "fix"
     const expectedMove = timeline.positions[safeIndex + 1]
     const hintMove = hintShown && canPlay && expectedMove?.from && expectedMove.to ? {from: expectedMove.from, to: expectedMove.to} : undefined
     const pieceHints: Record<string, string> = {p: "pionkiem", n: "skoczkiem", b: "gońcem", r: "wieżą", q: "hetmanem", k: "królem"}
@@ -190,7 +226,6 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         </details>
     }
 
-    const lessonFinished = Boolean(activeLesson && lesson && safeIndex === lesson.mainline.length && !waitingForReply)
 
     async function finishLesson()
     {
@@ -205,7 +240,9 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         {
             const result = await api<LessonProgress>(`/progress/${encodeURIComponent(lesson.courseId)}/${encodeURIComponent(lesson.id)}`, {method: "POST"})
             setProgress(current => [...current.filter(item => item.courseId !== result.courseId || item.lessonId !== result.lessonId), result])
-            if (window.location.hash === currentHash) window.location.hash = courseLink(lesson.courseId)
+            if (window.location.hash !== currentHash) return
+            if (canReview) startReview()
+            else window.location.hash = courseLink(lesson.courseId)
         }
         catch (err)
         {
@@ -237,7 +274,7 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
             setFurthestIndex(current => Math.max(current, nextIndex))
             playMoveSound()
             const reply = lesson.nodes[nodeIds[nextIndex + 1]]
-            if (reply && reply.color !== lesson.trainingSide) setPendingReply({lessonId: lesson.id, afterIndex: nextIndex})
+            if (mode !== "fix" && reply && reply.color !== lesson.trainingSide) setPendingReply({lessonId: lesson.id, afterIndex: nextIndex})
         }
         else if (nextNode) setMoveMessage("To nie jest ruch z tego wariantu. Kliknij „Podpowiedź”, jeśli potrzebujesz pomocy.")
     }
@@ -245,6 +282,8 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     function showHint()
     {
         if (!canPlay) return
+        const waitingPositions = mode === "fix" ? hinted.slice(1) : hinted
+        if (mode !== "learn" && !waitingPositions.includes(safeIndex)) setHinted([...hinted, safeIndex])
         setHintShown(true)
         setMoveMessage("")
     }
@@ -271,12 +310,23 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
     }, [pendingReply, activeLesson, lesson, safeIndex, nextNode, playMoveSound])
 
     useEffect(() => {
+        if (mode !== "fix" || !activeLesson || safeIndex !== hinted[0] + 1) return
+        const timer = window.setTimeout(() => {
+            const left = hinted.slice(1)
+            setHinted(left)
+            if (left.length) setIndex(left[0])
+        }, 1000)
+        return () => window.clearTimeout(timer)
+    }, [mode, activeLesson, hinted, safeIndex])
+
+    useEffect(() => {
         function handleKey(event: KeyboardEvent)
         {
             if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, dialog")) return
             if (event.key === "ArrowLeft" || event.key === "ArrowRight")
             {
                 event.preventDefault()
+                if (navigationLocked) return
                 cancelReply()
                 setHintShown(false)
                 setIndex(current => Math.max(0, Math.min(historyLimit, current + (event.key === "ArrowLeft" ? -1 : 1))))
@@ -285,11 +335,20 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         }
         window.addEventListener("keydown", handleKey)
         return () => window.removeEventListener("keydown", handleKey)
-    }, [historyLimit])
+    }, [historyLimit, navigationLocked])
 
     const coachActive = tab === "lesson" && activeLesson
-    const coachStatus = waitingForReply ? "Odpowiedź przeciwnika" : canPlay ? "Twój ruch" : coachActive && !nextNode ? "Lekcja zakończona" : "Debiuty ze zrozumieniem"
-    const coachMessage = loadingLesson ? "Wczytuję Twoją lekcję…" : !coachActive ? "Wybierz kurs i lekcję. Przejdziemy przez debiut krok po kroku, a po ruchach poznasz ich znaczenie i plan dalszej gry." : moveMessage || (hintMove ? hintText : waitingForReply ? "Teraz odpowiada przeciwnik. Za chwilę Twój kolejny ruch." : !nextNode ? "Ten wariant masz już za sobą. Możesz powtórzyć rozegrane ruchy albo wybrać kolejną lekcję." : canPlay ? "Twój ruch. Jeśli nie wiesz, jak zagrać, kliknij „Podpowiedź”." : "Cofnij się do swojego ruchu i zagraj go jeszcze raz, aby kontynuować.")
+    const modeMessage = reviewFinished ? "Brawo, powtórka zaliczona. Wszystkie ruchy zagrane samodzielnie."
+        : mode === "fix" ? canPlay ? "Tu była podpowiedź. Teraz zagraj ten ruch samodzielnie." : "Dobrze!"
+        : mode === "review" && variantFinished ? "Koniec wariantu. Teraz zagraj samodzielnie pozycje, w których była podpowiedź."
+        : mode === "review" && canPlay ? "Powtórka. Zagraj ruch z pamięci. Jeśli utkniesz, weź podpowiedź i graj dalej." : ""
+    const modeStatus = !coachActive || mode === "learn" ? "" : reviewFinished ? "Powtórka zaliczona" : mode === "fix" ? `Samodzielnie · zostało: ${new Set(hinted).size}` : "Powtórka"
+    const coachStatus = modeStatus || (waitingForReply ? "Odpowiedź przeciwnika" : canPlay ? "Twój ruch" : coachActive && !nextNode ? "Lekcja zakończona" : "Debiuty ze zrozumieniem")
+    const coachMessage = loadingLesson ? "Wczytuję Twoją lekcję…" : !coachActive ? "Wybierz kurs i lekcję. Przejdziemy przez debiut krok po kroku, a po ruchach poznasz ich znaczenie i plan dalszej gry." : moveMessage || (hintMove ? hintText : modeMessage ? modeMessage : waitingForReply ? "Teraz odpowiada przeciwnik. Za chwilę Twój kolejny ruch." : !nextNode ? "Ten wariant masz już za sobą. Możesz powtórzyć rozegrane ruchy albo wybrać kolejną lekcję." : canPlay ? "Twój ruch. Jeśli nie wiesz, jak zagrać, kliknij „Podpowiedź”." : "Cofnij się do swojego ruchu i zagraj go jeszcze raz, aby kontynuować.")
+
+    const toolbarAction = lessonFinished ? {label: canReview ? "Ukończ lekcję i powtórz" : "Ukończ lekcję", run: () => void finishLesson()}
+        : reviewFinished ? {label: "Zakończ powtórkę", run: () => {window.location.hash = courseLink(courseId)}}
+        : mode === "review" && variantFinished ? {label: `Zagraj samodzielnie (${hinted.length})`, run: startFix} : null
 
     return <main className={`workspace ${lessonId && tab === "lesson" ? "training-workspace" : ""}`}>
         <div className="mobile-header">{header}{lessonId && <div className="mobile-lesson-exit"><a href={courseLink(courseId)} aria-label="Wróć do lekcji kursu"><Icon name="back" size={20} /><span>{lesson?.title ?? "Wróć do kursu"}</span></a>{isCompleted(courseId, lessonId) && <span className="lesson-completed" aria-label="Lekcja ukończona"><Icon name="check" size={16} /></span>}<span className="lesson-counter">{safeIndex} / {lesson?.moveCount ?? "—"}</span></div>}</div>
@@ -301,11 +360,12 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
         </section>
         <aside className="study-panel" aria-label="Kursy i trener">
             <div className="desktop-header">{header}</div>
-            <Coach comments={coachActive ? comments : []} message={coachMessage} status={coachStatus} active={tab === "lesson"} appearance={appearance}>
+            <Coach comments={coachActive && mode === "learn" ? comments : []} message={coachMessage} status={coachStatus} active={tab === "lesson"} appearance={appearance}>
                 <div className="mobile-lesson-info">
                     {(lessonError || timeline.error) && <div role="alert"><p>{lessonError || timeline.error}</p><button className="text-button" onClick={() => setAttempt(current => current + 1)}>Spróbuj ponownie</button></div>}
                     {progressError && <div role="alert"><p>{progressError}</p><button className="text-button" onClick={() => lessonFinished ? void finishLesson() : setAttempt(current => current + 1)}>Spróbuj ponownie</button></div>}
                     {savingProgress && <p role="status">Zapisuję ukończenie…</p>}
+                    {reviewAvailable && <button className="text-button" onClick={startReview}>Zacznij powtórkę</button>}
                 </div>
             </Coach>
             <div className="panel-tabs">
@@ -351,22 +411,23 @@ export default function Workspace({page, appearance, onAppearanceChange, onSetti
                     <a className="back-link" href={courseLink(lesson.courseId)} onClick={() => setTab("courses")}><Icon name="back" size={15} /> Wybierz inną lekcję</a>
                     <div className="hint-controls">
                         <button className="primary-button hint-button" onClick={showHint} disabled={!canPlay} aria-expanded={Boolean(hintMove)} aria-controls="move-hint">Podpowiedź<Icon name="hint" size={18} /></button>
+                        {reviewAvailable && <button className="secondary-button review-button" onClick={startReview}>Zacznij powtórkę</button>}
                         {hintMove && <p id="move-hint" className="hint-text" role="status">{hintText}</p>}
                         {waitingForReply && <p className="reply-status" role="status">Przeciwnik odpowiada po 1 sekundzie…</p>}
                     </div>
                 </> : !loadingLesson && !lessonError && <div className="empty-lesson"><h2>Wybierz lekcję</h2><p>Twój trener jest gotowy. Otwórz kurs i zacznij.</p><button className="secondary-button" onClick={() => setTab("courses")}>Przeglądaj kursy</button></div>}
             </div>}
             <div className="board-toolbar">
-                {lessonFinished ? <button className="lesson-finish-button" onClick={() => void finishLesson()} disabled={savingProgress} aria-busy={savingProgress}><span className="finish-check" aria-hidden="true"><Icon name="check" size={19} /></span><span>{savingProgress ? "Zapisuję…" : "Ukończ lekcję"}</span><Icon name="arrow" size={19} /></button> : <><div className="board-tools">
+                {toolbarAction ? <button className="lesson-finish-button" onClick={toolbarAction.run} disabled={savingProgress} aria-busy={savingProgress}><span className="finish-check" aria-hidden="true"><Icon name="check" size={19} /></span><span>{savingProgress ? "Zapisuję…" : toolbarAction.label}</span><Icon name="arrow" size={19} /></button> : <><div className="board-tools">
                     <button className="icon-button" onClick={() => onAppearanceChange({...appearance, flipped: !appearance.flipped})} aria-label="Obróć szachownicę" title="Obróć szachownicę"><Icon name="flip" size={19} /></button>
                     <button className="icon-button" onClick={onSettings} aria-label="Wygląd szachownicy" title="Wygląd szachownicy"><Icon name="settings" size={19} /></button>
                     <button className="icon-button board-hint-button" onClick={showHint} disabled={!canPlay} aria-label="Podpowiedź na szachownicy" title="Podpowiedź"><Icon name="hint" size={19} /></button>
                 </div>
                 <div className="move-navigation">
-                    <button className="icon-button" onClick={() => goTo(0)} disabled={safeIndex === 0 || loadingLesson} aria-label="Pozycja początkowa"><Icon name="first" /></button>
-                    <button className="icon-button" onClick={() => goTo(safeIndex - 1)} disabled={safeIndex === 0 || loadingLesson} aria-label="Poprzedni ruch"><Icon name="previous" /></button>
-                    <button className="icon-button" onClick={() => goTo(safeIndex + 1)} disabled={safeIndex >= historyLimit || loadingLesson} aria-label="Następny ruch" title="Następna rozegrana pozycja"><Icon name="next" /></button>
-                    <button className="icon-button" onClick={() => goTo(historyLimit)} disabled={safeIndex >= historyLimit || loadingLesson} aria-label="Ostatnio rozegrana pozycja"><Icon name="last" /></button>
+                    <button className="icon-button" onClick={() => goTo(0)} disabled={safeIndex === 0 || navigationLocked} aria-label="Pozycja początkowa"><Icon name="first" /></button>
+                    <button className="icon-button" onClick={() => goTo(safeIndex - 1)} disabled={safeIndex === 0 || navigationLocked} aria-label="Poprzedni ruch"><Icon name="previous" /></button>
+                    <button className="icon-button" onClick={() => goTo(safeIndex + 1)} disabled={safeIndex >= historyLimit || navigationLocked} aria-label="Następny ruch" title="Następna rozegrana pozycja"><Icon name="next" /></button>
+                    <button className="icon-button" onClick={() => goTo(historyLimit)} disabled={safeIndex >= historyLimit || navigationLocked} aria-label="Ostatnio rozegrana pozycja"><Icon name="last" /></button>
                 </div></>}
             </div>
         </aside>

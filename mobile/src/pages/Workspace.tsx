@@ -28,9 +28,13 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
     const [furthest, setFurthest] = useState(0)
     const [pendingReply, setPendingReply] = useState<number | null>(null)
     const [hint, setHint] = useState(false)
+    const [mode, setMode] = useState<"learn" | "review" | "fix">("learn")
+    const [hinted, setHinted] = useState<number[]>([])
     const [message, setMessage] = useState("")
     const [saving, setSaving] = useState(false)
     const savingLessons = useRef(new Set<string>())
+    const openLesson = useRef<LessonDetails | null>(null)
+    openLesson.current = lesson
     const [trainingLayout, setTrainingLayout] = useState({width: 0, height: 0})
     const coachScroll = useRef<ComponentRef<typeof ScrollView>>(null)
 
@@ -54,17 +58,34 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
         return () => {controller.abort(); listener.remove()}
     }, [attempt, onError])
 
+    function startLesson(nextMode: "learn" | "review", item?: LessonDetails)
+    {
+        setMode(nextMode)
+        setHinted([])
+        setIndex(0)
+        setFurthest(0)
+        setHint(false)
+        setMessage("")
+        setPendingReply(item?.mainline.length && item.nodes[item.mainline[0]].color !== item.trainingSide ? 0 : null)
+    }
+
+    function startFix()
+    {
+        const positions = [...hinted].sort((a, b) => a - b)
+        setHint(false)
+        setMessage("")
+        setHinted(positions)
+        setMode("fix")
+        setIndex(positions[0])
+    }
+
     useEffect(() => {
         const controller = new AbortController()
         setLoading(true)
         setError("")
         setQuery("")
         setLesson(null)
-        setIndex(0)
-        setFurthest(0)
-        setPendingReply(null)
-        setHint(false)
-        setMessage("")
+        startLesson("learn")
         const path = lessonId ? `/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}` : courseId ? `/courses/${encodeURIComponent(courseId)}` : "/courses"
         api<CourseSummary[] | CourseDetails | LessonDetails>(path, undefined, controller.signal)
             .then(result => {
@@ -73,7 +94,7 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
                     const item = result as LessonDetails
                     setLesson(item)
                     onAppearanceChange(current => ({...current, flipped: item.trainingSide === "black"}))
-                    if (item.nodes[item.mainline[0]]?.color !== item.trainingSide && item.mainline.length) setPendingReply(0)
+                    startLesson("learn", item)
                 }
                 else if (courseId) setCourse(result as CourseDetails)
                 else setCourses(result as CourseSummary[])
@@ -121,7 +142,12 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
     const previous = lesson?.nodes[nodeIds[index - 1]]
     const waiting = pendingReply === index && pendingReply !== null
     const canPlay = Boolean(lesson && !loading && !timeline.error && !waiting && next?.color === lesson.trainingSide)
-    const finished = Boolean(lesson && !loading && !error && !timeline.error && index === lesson.mainline.length && !waiting)
+    const ready = Boolean(lesson && !loading && !error && !timeline.error)
+    const variantFinished = ready && index === lesson?.mainline.length && !waiting
+    const finished = mode === "learn" && variantFinished
+    const reviewFinished = ready && hinted.length === 0 && (mode === "fix" || mode === "review" && variantFinished)
+    const canReview = Boolean(lesson?.mainline.some(id => lesson.nodes[id].color === lesson.trainingSide))
+    const navigationLocked = waiting || mode === "fix"
     const expected = timeline.positions[index + 1]
     const hintMove = hint && canPlay && expected?.from && expected.to ? {from: expected.from, to: expected.to} : undefined
     const explanation = node && previous?.color === lesson?.trainingSide && node.color !== lesson?.trainingSide ? [previous, node] : node ? [node] : []
@@ -170,7 +196,9 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
         {
             const item = await api<LessonProgress>(`/progress/${encodeURIComponent(lesson.courseId)}/${encodeURIComponent(lesson.id)}`, {})
             setProgress(current => [...current.filter(entry => entry.courseId !== item.courseId || entry.lessonId !== item.lessonId), item])
-            setLessonId(current => current === lesson.id ? "" : current)
+            if (openLesson.current !== lesson) return
+            if (canReview) startLesson("review", lesson)
+            else setLessonId("")
         }
         catch (err) {setProgressError("Nie udało się zapisać ukończenia lekcji."); onError(err)}
         finally {savingLessons.current.delete(key); setSaving(savingLessons.current.size > 0)}
@@ -187,8 +215,26 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
         setHint(false)
         setMessage("")
         const reply = lesson.nodes[nodeIds[nextIndex + 1]]
-        setPendingReply(reply && reply.color !== lesson.trainingSide ? nextIndex : null)
+        setPendingReply(mode !== "fix" && reply && reply.color !== lesson.trainingSide ? nextIndex : null)
     }
+
+    function showHint()
+    {
+        const waitingPositions = mode === "fix" ? hinted.slice(1) : hinted
+        if (mode !== "learn" && !waitingPositions.includes(index)) setHinted([...hinted, index])
+        setHint(true)
+        setMessage("")
+    }
+
+    useEffect(() => {
+        if (mode !== "fix" || !ready || index !== hinted[0] + 1) return
+        const timer = setTimeout(() => {
+            const left = hinted.slice(1)
+            setHinted(left)
+            if (left.length) setIndex(left[0])
+        }, 1000)
+        return () => clearTimeout(timer)
+    }, [mode, ready, hinted, index])
 
     function goTo(nextIndex: number)
     {
@@ -202,6 +248,15 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
 
     const boardSize = Math.max(0, Math.min(trainingLayout.width - 16, trainingLayout.height - 136 - Math.min(144, Math.max(64, trainingLayout.height * .18))))
 
+    const modeMessage = reviewFinished ? "Brawo, powtórka zaliczona. Wszystkie ruchy zagrane samodzielnie."
+        : mode === "fix" ? canPlay ? "Tu była podpowiedź. Teraz zagraj ten ruch samodzielnie." : "Dobrze!"
+        : mode === "review" && variantFinished ? "Koniec wariantu. Teraz zagraj samodzielnie pozycje, w których była podpowiedź."
+        : mode === "review" && canPlay ? "Powtórka. Zagraj ruch z pamięci. Jeśli utkniesz, weź podpowiedź i graj dalej." : ""
+    const modeStatus = !ready || mode === "learn" ? "" : reviewFinished ? "Powtórka zaliczona" : mode === "fix" ? `Samodzielnie · zostało: ${new Set(hinted).size}` : "Powtórka"
+    const toolbarAction = finished ? {label: canReview ? "Ukończ lekcję i powtórz" : "Ukończ lekcję", run: () => void finishLesson()}
+        : reviewFinished ? {label: "Zakończ powtórkę", run: back}
+        : mode === "review" && variantFinished ? {label: `Zagraj samodzielnie (${hinted.length})`, run: startFix} : null
+
     if (lessonId) return <View style={styles.lessonScreen} onLayout={event => setTrainingLayout(event.nativeEvent.layout)}>
         <View style={styles.lessonHeader}>
             <Pressable accessibilityRole="button" accessibilityLabel="Wróć do lekcji kursu" onPress={back} style={styles.backButton}><Text style={styles.controlText}>‹</Text></Pressable>
@@ -210,13 +265,14 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
             <Text style={styles.muted}>{index} / {lesson?.mainline.length ?? "—"}</Text>
         </View>
         <View style={styles.fixedCoach}>
-            <View style={styles.coachHeader}><Image source={require('../../assets/coach-avatar.png')} style={styles.avatar} /><View style={styles.grow}><Text style={styles.courseTitle}>Twój trener</Text><Text accessibilityLiveRegion="polite" style={styles.muted}>{loading ? "Wczytuję…" : waiting ? "Odpowiedź przeciwnika" : canPlay ? "Twój ruch" : lesson && !next ? "Lekcja zakończona" : "Powtórka"}</Text></View></View>
+            <View style={styles.coachHeader}><Image source={require('../../assets/coach-avatar.png')} style={styles.avatar} /><View style={styles.grow}><Text style={styles.courseTitle}>Twój trener</Text><Text accessibilityLiveRegion="polite" style={styles.muted}>{loading ? "Wczytuję…" : modeStatus ? modeStatus : waiting ? "Odpowiedź przeciwnika" : canPlay ? "Twój ruch" : lesson && !next ? "Lekcja zakończona" : "Rozegrana pozycja"}</Text></View></View>
             <ScrollView ref={coachScroll} style={styles.coachScroll} contentContainerStyle={styles.coachText} nestedScrollEnabled>
                 {loading && <Text style={styles.prompt}>Wczytuję lekcję…</Text>}
                 {(error || timeline.error) ? <><Text accessibilityRole="alert" style={styles.trainingError}>{error || timeline.error}</Text><Button title="Spróbuj ponownie" onPress={() => setAttempt(current => current + 1)} /></> : null}
                 {lesson && !loading && !error && !timeline.error && <>
-                    <Text accessibilityLiveRegion="polite" style={styles.prompt}>{message || (hintMove ? `Zagraj z ${hintMove.from} na ${hintMove.to}. Ruch z kursu: ${next?.san}.` : waiting ? "Przeciwnik odpowiada po 1 sekundzie…" : canPlay ? "Twój ruch. Przesuń figurę lub dotknij figury i pola docelowego." : !next ? "Ten wariant masz już za sobą. Możesz powtórzyć ruchy lub wybrać kolejną lekcję." : "Wróć do swojego ruchu i zagraj go jeszcze raz.")}</Text>
-                    {comments.map(({id, node: commentNode, comment}) => <View key={`${commentNode.id}-${id}`} style={styles.comment}><Text style={styles.commentPosition}>{commentNode.san ? `${commentNode.moveNumber}${commentNode.color === "white" ? "." : "..."} ${commentNode.san}` : "Pozycja początkowa"}</Text><Text style={styles.commentText}>{comment.text}</Text>{comment.diagrams?.map(diagram => <View style={styles.diagram} key={diagram.id}><Chessboard fen={diagram.fen} appearance={appearance} /></View>)}{comment.translatorNote && <Text style={styles.translator}>Uwaga tłumacza: {comment.translatorNote}</Text>}</View>)}
+                    <Text accessibilityLiveRegion="polite" style={styles.prompt}>{message || (hintMove ? `Zagraj z ${hintMove.from} na ${hintMove.to}. Ruch z kursu: ${next?.san}.` : modeMessage ? modeMessage : waiting ? "Przeciwnik odpowiada po 1 sekundzie…" : canPlay ? "Twój ruch. Przesuń figurę lub dotknij figury i pola docelowego." : !next ? "Ten wariant masz już za sobą. Możesz powtórzyć ruchy lub wybrać kolejną lekcję." : "Wróć do swojego ruchu i zagraj go jeszcze raz.")}</Text>
+                    {mode === "learn" && canReview && !variantFinished && completed(courseId, lessonId) && <Button secondary title="Zacznij powtórkę" onPress={() => startLesson("review", lesson)} />}
+                    {mode === "learn" && comments.map(({id, node: commentNode, comment}) => <View key={`${commentNode.id}-${id}`} style={styles.comment}><Text style={styles.commentPosition}>{commentNode.san ? `${commentNode.moveNumber}${commentNode.color === "white" ? "." : "..."} ${commentNode.san}` : "Pozycja początkowa"}</Text><Text style={styles.commentText}>{comment.text}</Text>{comment.diagrams?.map(diagram => <View style={styles.diagram} key={diagram.id}><Chessboard fen={diagram.fen} appearance={appearance} /></View>)}{comment.translatorNote && <Text style={styles.translator}>Uwaga tłumacza: {comment.translatorNote}</Text>}</View>)}
                     {saving && <Text style={styles.prompt}>Zapisuję ukończenie…</Text>}
                 </>}
                 {progressError ? <><Text accessibilityRole="alert" style={styles.trainingError}>{progressError}</Text><Button secondary title="Ponów zapis postępu" onPress={() => finished ? void finishLesson() : setAttempt(current => current + 1)} /></> : null}
@@ -226,14 +282,14 @@ export default function Workspace({appearance, onAppearanceChange, onSettings, o
             {lesson && position && !loading && !error && !timeline.error && <Chessboard key={lesson.id} fen={position.fen} appearance={appearance} onMove={canPlay ? playMove : undefined} lastMove={position.from && position.to ? {from: position.from, to: position.to} : undefined} hintMove={hintMove} />}
         </View>
         <View style={styles.fixedToolbar}>
-            {finished ? <Pressable accessibilityRole="button" accessibilityLabel={saving ? "Zapisuję ukończenie lekcji" : "Ukończ lekcję"} accessibilityState={{disabled: saving, busy: saving}} disabled={saving} onPress={() => void finishLesson()} style={({pressed}) => [styles.finishButton, pressed && styles.pressedControl, saving && styles.disabledControl]}><Text style={styles.finishCheck} accessibilityElementsHidden>✓</Text><Text style={styles.finishText}>{saving ? "Zapisuję…" : "Ukończ lekcję"}</Text>{saving ? <ActivityIndicator color="#ecfff3" /> : <Text style={styles.finishArrow} accessibilityElementsHidden>→</Text>}</Pressable> : [
+            {toolbarAction ? <Pressable accessibilityRole="button" accessibilityLabel={saving ? "Zapisuję ukończenie lekcji" : toolbarAction.label} accessibilityState={{disabled: saving, busy: saving}} disabled={saving} onPress={toolbarAction.run} style={({pressed}) => [styles.finishButton, pressed && styles.pressedControl, saving && styles.disabledControl]}><Text style={styles.finishCheck} accessibilityElementsHidden>✓</Text><Text style={styles.finishText}>{saving ? "Zapisuję…" : toolbarAction.label}</Text>{saving ? <ActivityIndicator color="#ecfff3" /> : <Text style={styles.finishArrow} accessibilityElementsHidden>→</Text>}</Pressable> : [
                 {label: "Obróć szachownicę", icon: "↻", action: () => onAppearanceChange(current => ({...current, flipped: !current.flipped})), disabled: false},
                 {label: "Wygląd szachownicy", icon: "⚙", action: onSettings, disabled: false},
-                {label: "Podpowiedź", icon: "💡", action: () => {setHint(true); setMessage("")}, disabled: !canPlay},
-                {label: "Pozycja początkowa", icon: "|‹", action: () => goTo(0), disabled: index === 0 || waiting},
-                {label: "Poprzedni ruch", icon: "‹", action: () => goTo(index - 1), disabled: index === 0 || waiting},
-                {label: "Następny rozegrany ruch", icon: "›", action: () => goTo(index + 1), disabled: index >= furthest || waiting},
-                {label: "Ostatnio rozegrana pozycja", icon: "›|", action: () => goTo(furthest), disabled: index >= furthest || waiting}
+                {label: "Podpowiedź", icon: "💡", action: showHint, disabled: !canPlay},
+                {label: "Pozycja początkowa", icon: "|‹", action: () => goTo(0), disabled: index === 0 || navigationLocked},
+                {label: "Poprzedni ruch", icon: "‹", action: () => goTo(index - 1), disabled: index === 0 || navigationLocked},
+                {label: "Następny rozegrany ruch", icon: "›", action: () => goTo(index + 1), disabled: index >= furthest || navigationLocked},
+                {label: "Ostatnio rozegrana pozycja", icon: "›|", action: () => goTo(furthest), disabled: index >= furthest || navigationLocked}
             ].map(control => <Pressable key={control.label} accessibilityRole="button" accessibilityLabel={control.label} accessibilityState={{disabled: control.disabled}} disabled={control.disabled} onPress={control.action} style={({pressed}) => [styles.control, control.disabled && styles.disabledControl, pressed && styles.pressedControl]}><Text style={styles.controlText}>{control.icon}</Text></Pressable>)}
         </View>
     </View>
